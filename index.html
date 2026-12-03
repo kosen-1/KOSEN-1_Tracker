@@ -573,8 +573,13 @@
       speechSynthesis.speak(u);
     }
   }
-  function speak(text, force) {
-    if (muted && !force) { speechSynthesis.cancel(); $('last').textContent = '🔇 ' + text; return; }
+  // 読み上げた文は「文を作る関数」で覚えておき、言語を切り替えたら表示をその言語で作り直す
+  let lastSay = null;        // { gen: () => 文, icon: '🔊' か '🔇' }
+  function showLast() { $('last').textContent = lastSay ? lastSay.icon + ' ' + lastSay.gen() : ''; }
+  function speak(gen, force) {
+    if (typeof gen !== 'function') { const s = gen; gen = () => s; }
+    const text = gen();
+    if (muted && !force) { speechSynthesis.cancel(); lastSay = { gen, icon: '🔇' }; showLast(); return; }
     // 日本語は「MEL」を「エムイーエル」、英語は数字を英単語にして読む（表示はそのまま）
     const u = new SpeechSynthesisUtterance(spokenText(text));
     u.lang = LANG === 'en' ? 'en-US' : 'ja-JP';
@@ -582,7 +587,7 @@
     u.rate = LANG === 'en' ? 1.0 : 1.1;
     u.volume = 1;
     speakNow(u);
-    $('last').textContent = '🔊 ' + text;
+    lastSay = { gen, icon: '🔊' }; showLast();
   }
   // iOS はタップの中で一度話さないと音が出ないので、消音中は無音の発話でロックを解除しておく
   function unlockSpeech() {
@@ -666,7 +671,7 @@
 
     // 読み上げ判定：予定時刻を過ぎた瞬間に読む。2 秒以上遅れたもの（復帰直後など）は飛ばす
     while (nextIdx < events.length && now >= events[nextIdx].at) {
-      if (now - events[nextIdx].at < 2000) speak(events[nextIdx].say());
+      if (now - events[nextIdx].at < 2000) speak(events[nextIdx].say);
       nextIdx++;
     }
 
@@ -720,7 +725,8 @@
     // タップ操作の中で一度話すことで iOS の音声ロックを解除する
     if (muted) unlockSpeech();
     // 目標を過ぎてから（通過中に）開始したときは「いま通過中です」
-    speak(t('sayStart') + (Date.now() >= targetMs ? t('sayStartInPass') : t(isAosTarget() ? 'sayStartAos' : 'sayStartMax', p)));
+    const inPass = Date.now() >= targetMs, aosT = isAosTarget();
+    speak(() => t('sayStart') + (inPass ? t('sayStartInPass') : t(aosT ? 'sayStartAos' : 'sayStartMax', p)));
     acquireWakeLock();
 
     // カウントダウン中は欄の高さを開始時より縮めない（文の行数が変わってもボタンが上下しないように）
@@ -754,7 +760,7 @@
       setT($('phase'), 'stopped');
       $('big').textContent = '--:--';
       $('cd').className = 'card countdown';
-      $('last').textContent = '';
+      lastSay = null; showLast();
     }
   }
 
@@ -778,7 +784,7 @@
     if (aos && now < p.maxElTime.getTime()) return t('statusInPass', t('whatMax'), durText(p.maxElTime - now));
     return t('statusInPass', 'LOS', durText(p.losTime - now));
   }
-  $('statusBtn').addEventListener('click', () => speak(statusText(), true));
+  $('statusBtn').addEventListener('click', () => speak(statusText, true));
 
   // ================= KOSEN-1 パス予測（iPhone-KOSEN-1 と同じ観測地点・仰角条件） =================
   // 観測地点：既定は高知高専。「現在地」で取得した地点は端末に記憶する
@@ -1358,6 +1364,7 @@
     if (selectedPass) $('targetLabel').textContent = t(isAosTarget() ? 'aosLabel' : 'maxLabel', selectedPass, targetTime(selectedPass));
     updateDoppler();
     if (timer) tick();
+    showLast();      // 読み上げた文の表示も切り替えた言語で
     updateMap();
     fitLayout();     // 言語で文字の長さが変わるので合わせ直す
   }
