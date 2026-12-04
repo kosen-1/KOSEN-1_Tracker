@@ -491,6 +491,26 @@
   function setT(el, key) {
     if (key) { el.dataset.t = key; el.textContent = t(key); }
     else { delete el.dataset.t; el.textContent = ''; }
+    if (el.id === 'phase') fitPhase();
+  }
+  // 「LOS までのカウントダウン」などの短い見出しは 1 行に収める：
+  // 欄の幅に入りきらないときだけ、改行しないぎりぎりの大きさまで文字を小さくする（ふだんは 13px のまま）
+  const PHASE_ONE_LINE = ['counting', 'toMel', 'toLos'];
+  function fitPhase() {
+    const el = $('phase');
+    const one = PHASE_ONE_LINE.includes(el.dataset.t);
+    const key = (one ? el.textContent : '') + '|' + el.clientWidth;
+    if (el._fitKey === key) return;      // 文と幅が同じなら測り直さない
+    el._fitKey = key;
+    el.style.fontSize = ''; el.style.whiteSpace = '';
+    if (!one) return;
+    el.style.whiteSpace = 'nowrap';
+    const r = document.createRange(); r.selectNodeContents(el);
+    const textW = r.getBoundingClientRect().width;
+    const cs = getComputedStyle(el);
+    const avail = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const base = parseFloat(cs.fontSize);
+    if (textW > avail) el.style.fontSize = (Math.floor(base * avail / textW * 0.98 * 10) / 10) + 'px';
   }
   let targetMs = null;       // 目標（AOS か最大仰角）の時刻
   let losMs = null;
@@ -701,6 +721,7 @@
     if (remSec > LEAD_SEC) {
       $('phase').textContent = t('waiting', LEAD_SEC / 60);
       delete $('phase').dataset.t;
+      fitPhase();
       cd.className = 'card countdown';
     } else {
       setT($('phase'), 'counting');
@@ -1395,7 +1416,7 @@
     if (timer) nh = Math.min(nh, m.clientHeight);
     if (Math.abs(nh - m.clientHeight) > 2) { m.style.height = nh + 'px'; map.invalidateSize(); }
   }
-  function fitLayout() { fitClock(); drawCdSky(); fitMap(); }
+  function fitLayout() { fitClock(); fitPhase(); drawCdSky(); fitMap(); }
   window.addEventListener('resize', fitLayout);
   // 地図より下の欄の高さ（文言の行数など）が変わったら、地図の高さを合わせ直す
   if ('ResizeObserver' in window) {
